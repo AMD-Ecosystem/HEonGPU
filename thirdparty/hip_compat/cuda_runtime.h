@@ -69,6 +69,7 @@
 
 // Device attributes
 #define cudaDeviceGetAttribute      hipDeviceGetAttribute
+#define cudaDevAttrL2CacheSize hipDeviceAttributeL2CacheSize
 #define cudaDevAttrMultiProcessorCount hipDeviceAttributeMultiprocessorCount
 #define cudaDevAttrMemoryPoolsSupported hipDeviceAttributeMemoryPoolsSupported
 
