@@ -235,13 +235,7 @@ target_include_directories(heongpu_host_bgv
         $<BUILD_INTERFACE:${HEONGPU_INCLUDE_ROOT}/kernel>
 )
 target_link_libraries(heongpu_host_bgv PUBLIC heongpu_host_core heongpu_kernel heongpu_util PRIVATE OpenSSL::Crypto)
-set_target_properties(heongpu_host_bgv PROPERTIES
-    POSITION_INDEPENDENT_CODE ON
-    CUDA_SEPARABLE_COMPILATION ON
-    CUDA_RESOLVE_DEVICE_SYMBOLS ON
-    CUDA_RUNTIME_LIBRARY Shared
-    CUDA_ARCHITECTURES "${CMAKE_CUDA_ARCHITECTURES}"
-)
+heongpu_set_gpu_properties(heongpu_host_bgv "${HEONGPU_HOST_BGV_SOURCES}")
 
 set(HEONGPU_HOST_CKKS_SOURCES
     lib/host/ckks/bootstrapping.cu
