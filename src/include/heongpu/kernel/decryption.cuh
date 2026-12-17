@@ -13,6 +13,45 @@
 
 namespace heongpu
 {
+    /**
+     * @brief BFV decryption of (ct0, ct1) (count limbs each, coefficient or
+     * NTT form) with the secret key (NTT form) to plain (n values). temp
+     * holds 4 x count polynomials.
+     */
+    void decryption_intt(const Data64* ct0, const Data64* ct1,
+                         const Data64* secret_key, Data64* plain, Data64* temp,
+                         const Data64* ntt_table, const Data64* intt_table,
+                         Modulus64* modulus, const Data64* n_inverse,
+                         Modulus64 plain_mod, Modulus64 gamma,
+                         const Data64* Qi_t, const Data64* Qi_gamma,
+                         const Data64* Qi_inverse, Data64 mulq_inv_t,
+                         Data64 mulq_inv_gamma, Data64 inv_gamma, int count,
+                         bool in_ntt_domain, int n_power, cudaStream_t stream);
+
+    /**
+     * @brief ct0 + ct1 * s (ct: 2 x count limbs, NTT form; secret key in NTT
+     * form) in coefficient form, to phase (count limbs).
+     */
+    void decryption_phase_intt(const Data64* ct, const Data64* secret_key,
+                               Data64* phase, const Data64* intt_table,
+                               Modulus64* modulus, const Data64* n_inverse,
+                               int count, int n_power, cudaStream_t stream);
+
+    /**
+     * @brief BGV decryption of ct (2 x count limbs, NTT form) with the secret
+     * key (NTT form) to plain (n values modulo t): the centered
+     * [ct0 + ct1 * s]_{Q_l} modulo t, times factor_inverse. Mi_inv
+     * ((Q_l/q_i)^-1 mod q_i), Mi_mod_t ((Q_l/q_i) mod t) and Q_mod_t are
+     * those of the level. Without secret_key, ct holds ct0 + ct1 * s (count
+     * limbs). temp holds count + 2 x count polynomials.
+     */
+    void decryption_modt_ntt(const Data64* ct, const Data64* secret_key,
+                             Data64* plain, Data64* temp,
+                             const Data64* intt_table, Modulus64* modulus,
+                             const Data64* n_inverse, const Data64* Mi_inv,
+                             const Data64* Mi_mod_t, Data64 Q_mod_t,
+                             Modulus64 plain_mod, Data64 factor_inverse,
+                             int count, int n_power, cudaStream_t stream);
 
     __global__ void sk_multiplication(Data64* ct1, Data64* sk, Data64* output,
                                       Modulus64* modulus, int n_power,

@@ -57,7 +57,7 @@ APIs that will be removed are first marked ``[[deprecated]]``, with the replacem
 
 Removed in 2.0, with the replacements to use:
 
-* CKKS ``rotate_rows``, ``rotate_rows_inplace`` and ``rotate_rows_hoisted``: ``rotate``, ``rotate_inplace`` and ``rotate_hoisted``. CKKS slots are not split into rows; BFV keeps ``rotate_rows`` and ``rotate_columns``.
+* CKKS ``rotate_rows``, ``rotate_rows_inplace`` and ``rotate_rows_hoisted``: ``rotate``, ``rotate_inplace`` and ``rotate_hoisted``. CKKS slots are not split into rows; BFV and BGV keep ``rotate_rows`` and ``rotate_columns``.
 * The CKKS bootstrapping functions that took the switch keys by pointer (``regular_bootstrapping``, ``slim_bootstrapping``, ``bit_bootstrapping`` and the gates such as ``AND_bootstrapping``): the overloads with ``CKKSBootstrappingKeys``.
 * ``bootstrapping_key_indexs``: ``bootstrapping_key_indices``.
 * ``get_seed``, ``set_seed``, ``get_offset`` and ``set_offset`` of the encryptors, decryptors and key generators, which had no effect: nothing; the random numbers come from ``RandomNumberGenerator``.
@@ -85,7 +85,7 @@ Multiparty Computation (MPC)
 
 HEonGPU includes support for secure **Multi-Party Computation (MPC)** protocols, enabling multiple parties to collaboratively compute on encrypted data. This is achieved through Multiparty Homomorphic Encryption (MHE) capabilities, providing a framework for threshold encryption models such as `N-out-of-N`.
 
-A key feature of the MPC implementation is **Collective (Distributed) Bootstrapping** for both the BFV and CKKS schemes. This powerful technique, based on designs by Mouchet et al. and Balle et al., allows a group of parties to jointly refresh a ciphertext, resetting its noise level without a trusted dealer. The implementation merges the share creation and re-encryption steps into a single, efficient CUDA kernel launch. This allows deep multi-party workloads to continue running entirely on the GPU without pausing to reset noise, which is critical for complex, collaborative privacy-preserving applications.
+A key feature of the MPC implementation is **Collective (Distributed) Bootstrapping** for the BFV, BGV and CKKS schemes. This powerful technique, based on designs by Mouchet et al. and Balle et al., allows a group of parties to jointly refresh a ciphertext, resetting its noise level without a trusted dealer. The implementation merges the share creation and re-encryption steps into a single, efficient CUDA kernel launch. This allows deep multi-party workloads to continue running entirely on the GPU without pausing to reset noise, which is critical for complex, collaborative privacy-preserving applications.
 
 Using HEonGPU in a Downstream CMake Project
 -------------------------------------------

@@ -63,3 +63,35 @@ A high-level homomorphic operation, such as a BFV ciphertext multiplication, is 
 5.  **Relinearization Kernels**: The relinearization process itself is a complex operation involving key-switching, which is further decomposed into its own sequence of base conversions, NTTs, and other arithmetic kernels.
 
 This modular decomposition allows the library to achieve massive parallelism and apply specific optimizations at every stage of the computation.
+
+Kernel Fusion
+-------------
+
+HEonGPU runs the NTT inside its own kernels with the device API of GPU-NTT, so that element-wise and per-coefficient work happens while the coefficients are in shared memory, without a separate kernel that reads and writes them in global memory. For the ring sizes of HEonGPU (:math:`2^{12}` to :math:`2^{16}`) an NTT and an INTT take two stage kernels each. The first forward and the last inverse stage keep the same coefficients in each thread, and so do the last forward and the first inverse stage, which lets one kernel end a transform and start the next one.
+
+* **Key switching** (relinearization, rotation, conjugation and key switching of BFV, BGV and CKKS) runs as:
+
+  #. *ModUp in the first NTT stage*: each digit limb is lifted, or base-converted, to its prime while the first NTT stage loads it, so the decomposed digits are never written in coefficient form. The base conversion multiplies by precomputed Shoup constants of its matrix; a block converts a digit to several limbs one after the other, with the digit's values in registers.
+  #. *Key products in the last NTT stage*: one kernel ends the NTT of the digits of a prime and accumulates their products with the key, so the digits in the NTT domain are never written; BFV also starts the INTT there.
+  #. *ModDown*: CKKS divides by the P primes in the NTT domain. Only the P limbs are transformed back; the rounding term of each Q limb is computed from them and transformed in the first NTT stage, and the division, the addition of :math:`c_0` and the automorphism of a rotation happen in the last NTT stage. ModDown is affine in each Q limb, so this gives the same result as dividing in coefficient form. BGV divides the same way, as :math:`t \cdot \mathrm{ModDown}(t^{-1} x)`: the subtracted multiple of P is then divisible by :math:`t`, which keeps the message modulo :math:`t`. The factor :math:`t^{-1}` is folded into the :math:`n^{-1}` constants of the P limbs and the rounding terms are multiplied by :math:`t`. BFV divides in the last INTT stage. With several P primes the division steps multiply by Shoup constants that each block computes once for its limb.
+
+* **Rescaling** of CKKS and **modulus switching** of BGV use the same ModDown with the last prime of the ciphertext.
+* **CKKS multiplication with relinearization** (``multiply_relinearize`` and ``multiply_relinearize_rescale``) never writes the three components of the product: :math:`c_2 = a_1 b_1` is formed while the first INTT stage loads it, and :math:`c_0` and :math:`c_1` in the last NTT stage of ModDown. With rescaling, ModDown also divides by the last prime of the ciphertext: the limb of that prime is computed in coefficient form first, and the rounding terms of both divisions are transformed together, so the other limbs are read and written once. The results equal those of ``multiply``, ``relinearize_inplace`` and ``rescale_inplace``; the polynomial evaluation of bootstrapping, the inner product, the logic operators and the sessions use them.
+* **BFV ciphertext multiplication** (BEHZ) extends both inputs to the Q and Bsk bases and multiplies them in the NTT domain: the Bsk limbs are converted from the Q limbs before the first NTT stage, one kernel per limb ends the NTT of the four input polynomials, forms the three components of the tensor product and starts their INTT, and the last INTT stage begins the scaling by :math:`t/Q`. The base conversions run several output limbs per thread with products by precomputed Shoup constants, without per-thread arrays.
+* **BFV plaintext multiplication** lifts the plaintext to the ciphertext moduli in the first NTT stage and multiplies in the kernel that ends the forward and starts the inverse NTT.
+* **CKKS encoding** rounds the slots after the special IFFT and reduces them to each prime in the first NTT stage.
+* **Public-key encryption** multiplies :math:`u` by the public key in the last NTT stage of :math:`u`. CKKS then divides by P with the NTT-domain ModDown and adds the plaintext there; BFV starts the INTT in the same kernel and adds the error and the scaled plaintext in the last INTT stage, with the ModDown of key switching.
+* **BFV decryption** multiplies by the secret key between the forward and the inverse NTT of :math:`c_1`. The last INTT stage adds :math:`c_0` and sums the scaled limbs mod :math:`t` and mod :math:`\gamma` over groups of primes; a small kernel adds the groups.
+* **BGV encryption** divides :math:`u \cdot pk` by P with the ModDown of BGV, which also turns the error :math:`e` into :math:`t e`, and lifts the message, centered, to the ciphertext moduli while ModDown forms its rounding terms before their first NTT stage, so the message is never transformed on its own. **BGV decryption** forms :math:`c_0 + c_1 s` while the first INTT stage loads it; the last INTT stage converts the limbs of the centered value exactly to :math:`t`, with a sum of :math:`y_i / q_i` in double precision for the multiple of :math:`Q`, over groups of primes, and removes the correction factor.
+* **CKKS decoding** composes the CRT value of each coefficient in shared memory, one thread per coefficient.
+
+Hoisted rotations keep the digits in the NTT domain, since all rotations share them.
+
+The linear transforms of bootstrapping (CoeffToSlot and SlotToCoeff) use baby-step giant-step with the same building blocks:
+
+* One kernel computes up to eight baby steps from one read of the digits: the key products, the addition of :math:`P \cdot c_0` and the automorphism, which in the NTT domain is a permutation of the slots.
+* A giant step computes the inner product with the plaintext diagonals once for both components. :math:`u_1` is loaded into the first INTT stage, divided by P in coefficient form and decomposed. The last NTT stage of its digits forms the key products and adds :math:`u_0`; the same kernel applies the automorphism and adds the result to the sum of the giant steps.
+* The polynomial evaluation multiplies each power by its encoded coefficient and adds it to the result in one kernel. Operands at different levels are read at the lower level instead of being copied and reduced one level at a time.
+* The double-angle step of EvalMod, :math:`2x^2 - c` followed by the rescaling, is one ``multiply_relinearize_rescale`` whose ModDown also doubles the result and adds the constant. The Chebyshev powers :math:`T_{a+b} = 2 T_a T_b - T_{|a-b|}` are doubled, and :math:`T_{2a}` gets its constant, in the same kernel after the rescaling.
+
+The fused kernels give the same results as the separate kernels, bit for bit.

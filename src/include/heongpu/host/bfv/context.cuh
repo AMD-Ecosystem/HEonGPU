@@ -255,6 +255,8 @@ namespace heongpu
 
         std::shared_ptr<DeviceVector<Data64>> base_change_matrix_q_;
         std::shared_ptr<DeviceVector<Data64>> base_change_matrix_msk_;
+        std::shared_ptr<DeviceVector<Data64>> base_change_matrix_Bsk_shoup_;
+        std::shared_ptr<DeviceVector<Data64>> base_change_matrix_q_shoup_;
 
         std::shared_ptr<DeviceVector<Data64>> inv_punctured_prod_mod_B_array_;
         Data64 inv_prod_B_mod_m_sk_;
@@ -315,6 +317,11 @@ namespace heongpu
         std::shared_ptr<DeviceVector<Data64>> base_change_matrix_D_to_Q_tilda_;
         std::shared_ptr<DeviceVector<Data64>> Mi_inv_D_to_Q_tilda_;
         std::shared_ptr<DeviceVector<Data64>> prod_D_to_Q_tilda_;
+        // Shoup constants of base_change_matrix_D_to_Q_tilda_ and
+        // prod_D_to_Q_tilda_.
+        std::shared_ptr<DeviceVector<Data64>>
+            base_change_matrix_D_to_Q_tilda_shoup_;
+        std::shared_ptr<DeviceVector<Data64>> prod_D_to_Q_tilda_shoup_;
 
         std::shared_ptr<DeviceVector<int>> I_j_;
         std::shared_ptr<DeviceVector<int>> I_location_;

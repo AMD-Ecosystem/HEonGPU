@@ -3,7 +3,7 @@
 HEonGPU is a high-performance library designed to optimize Fully Homomorphic Encryption (FHE) operations on GPUs. By leveraging the parallel processing power of GPUs, it significantly reduces the computational load of FHE through concurrent execution of complex operations. Its multi-stream architecture enables efficient parallel processing and minimizes the overhead of data transfers between the CPU and GPU. These features make HEonGPU ideal for large-scale encrypted computations, offering reduced latency and improved performance.
 
 The goal of HEonGPU is to provide:
-- A high-performance framework for executing FHE schemes, specifically `BFV`, `CKKS` and `TFHE`, by leveraging the parallel processing capabilities of CUDA.
+- A high-performance framework for executing FHE schemes, specifically `BFV`, `BGV`, `CKKS` and `TFHE`, by leveraging the parallel processing capabilities of CUDA.
 - A user-friendly C++ interface that requires no prior knowledge of GPU programming, with all CUDA kernels encapsulated in easy-to-use classes.
 - An optimized multi-stream architecture that ensures efficient memory management and concurrent execution of encrypted computations on the GPU.
 
@@ -19,7 +19,7 @@ For more information about HEonGPU:
 |:------------------------------:|:---------:|
 | BFV                            | ✓         |
 | CKKS                           | ✓         |
-| BGV                            | Very Soon |
+| BGV                            | ✓         |
 | TFHE                           | ✓         |
 | CKKS Regular Bootstrapping     | ✓         |
 | CKKS Slim Bootstrapping        | ✓         |
@@ -32,6 +32,10 @@ For more information about HEonGPU:
 </div>
 
 ## News
+
+### 🚨 **New Scheme: [BGV](example/basic/20_basic_bgv.cpp)**
+
+HEonGPU now provides the `BGV` scheme for exact arithmetic on integers modulo a plaintext modulus, with batching as in BFV. BGV ciphertexts have levels: after a multiplication, `mod_switch` drops a prime of the modulus and brings the noise back down, so the ciphertexts get smaller as the computation goes deeper. BGV comes with its parameter selector, its session, logic operations, rotations with hoisting and serialization; the session takes care of the levels.
 
 ### 🚨 **New Feature: [Collective(Distributed) Bootstrapping](example/mpc/)**
 
@@ -81,7 +85,7 @@ The new serializer module has been successfully integrated into HEonGPU. It prov
 
 ### 🚨 **New Feature: Logic Operation and [3 More CKKS Bootstrapping Types](example/bootstrapping/README.md)**
 
-HEonGPU now provides comprehensive support for logic operations across both the `BFV` and `CKKS` encryption schemes. In addition, the latest update introduces three new `CKKS` Bootstrapping types; two of which leverage `Bit` Bootstrapping and `Gate` Bootstrapping techniques, while the third employs `Slim` Bootstrapping, a method that is significantly more efficient than `Regular` Bootstrapping.  These enhancements not only broaden HEonGPU’s functionality but also significantly improve its performance in managing noise and enabling efficient, secure computations on GPU platforms.
+HEonGPU now provides comprehensive support for logic operations across the `BFV`, `BGV` and `CKKS` encryption schemes. In addition, the latest update introduces three new `CKKS` Bootstrapping types; two of which leverage `Bit` Bootstrapping and `Gate` Bootstrapping techniques, while the third employs `Slim` Bootstrapping, a method that is significantly more efficient than `Regular` Bootstrapping.  These enhancements not only broaden HEonGPU’s functionality but also significantly improve its performance in managing noise and enabling efficient, secure computations on GPU platforms.
 
 The Logic Operations supported: 
 - NOT, AND, NAND, OR, NOR, XOR, XNOR
@@ -104,75 +108,75 @@ The Logic Operations supported:
     <th>Remaining Level</th>
     <th>Total Time</th>
     <th>Amortized Time</th>
-    <th>Precision (bits)</th>
+    <th>Precision (bits)<br>mean / worst</th>
   </tr>
   <tr>
     <td rowspan="1"><b>Regular Bootstrapping</b></td>
     <td>2<sup>16</sup></td>
     <td>2<sup>15</sup></td>
     <td>9 Level</td>
-    <td>109.28 ms</td>
-    <td>3.33 µs</td>
-    <td>17.95</td>
+    <td>68.79 ms</td>
+    <td>2.10 µs</td>
+    <td>17.21 / 15.94</td>
   </tr>
   <tr>
     <td rowspan="3"><b>Slim Bootstrapping</b></td>
     <td>2<sup>16</sup></td>
     <td>2<sup>15</sup></td>
     <td>0 Level</td>
-    <td>38.55 ms</td>
-    <td>1.18 µs</td>
-    <td>20.47</td>
+    <td>26.03 ms</td>
+    <td>0.79 µs</td>
+    <td>24.20 / 22.13</td>
   </tr>
   <tr>
     <td>2<sup>16</sup></td>
     <td>2<sup>15</sup></td>
     <td>9 Level</td>
-    <td>70.59 ms</td>
-    <td>2.15 µs</td>
-    <td>20.47</td>
+    <td>45.01 ms</td>
+    <td>1.37 µs</td>
+    <td>24.20 / 22.24</td>
   </tr>
   <tr>
     <td>2<sup>16</sup></td>
     <td>2<sup>15</sup></td>
     <td>15 Level</td>
-    <td>94.58 ms</td>
-    <td>2.89 µs</td>
-    <td>20.47</td>
+    <td>60.47 ms</td>
+    <td>1.85 µs</td>
+    <td>24.19 / 22.04</td>
   </tr>
   <tr>
     <td rowspan="2"><b>Bit Bootstrapping</b></td>
     <td>2<sup>16</sup></td>
     <td>2<sup>15</sup></td>
     <td>0 Level</td>
-    <td>50.72 ms</td>
-    <td>1.55 µs</td>
-    <td>27.40</td>
+    <td>31.06 ms</td>
+    <td>0.95 µs</td>
+    <td>30.34 / 27.38</td>
   </tr>
   <tr>
     <td>2<sup>16</sup></td>
     <td>2<sup>15</sup></td>
     <td>8 Level</td>
-    <td>82.43 ms</td>
-    <td>2.52 µs</td>
-    <td>27.40</td>
+    <td>50.57 ms</td>
+    <td>1.54 µs</td>
+    <td>30.34 / 27.37</td>
   </tr>
   <tr>
     <td rowspan="2"><b>Gate Bootstrapping*</b></td>
     <td>2<sup>16</sup></td>
     <td>2<sup>15</sup></td>
     <td>0 Level</td>
-    <td>62.90 ms</td>
-    <td>1.92 µs</td>
-    <td>27.66</td>
+    <td>39.01 ms</td>
+    <td>1.19 µs</td>
+    <td>30.21 / 19.73</td>
   </tr>
   <tr>
     <td>2<sup>16</sup></td>
     <td>2<sup>15</sup></td>
     <td>7 Level</td>
-    <td>99.45 ms</td>
-    <td>3.04 µs</td>
-    <td>27.67</td>
+    <td>59.19 ms</td>
+    <td>1.81 µs</td>
+    <td>30.21 / 19.73</td>
   </tr>
 </table>
 </div>
@@ -190,87 +194,87 @@ The Logic Operations supported:
     <th>Remaining Level</th>
     <th>Total Time</th>
     <th>Amortized Time</th>
-    <th>Precision (bits)</th>
+    <th>Precision (bits)<br>mean / worst</th>
   </tr>
   <tr>
     <td rowspan="1"><b>Regular Bootstrapping</b></td>
     <td>2<sup>16</sup></td>
     <td>2<sup>15</sup></td>
     <td>9 Level</td>
-    <td>63.51 ms</td>
-    <td>1.94 µs</td>
-    <td>17.94</td>
+    <td>39.16 ms</td>
+    <td>1.20 µs</td>
+    <td>17.20 / 15.62</td>
   </tr>
   <tr>
     <td rowspan="3"><b>Slim Bootstrapping</b></td>
     <td>2<sup>16</sup></td>
     <td>2<sup>15</sup></td>
     <td>0 Level</td>
-    <td>23.92 ms</td>
-    <td>0.73 µs</td>
-    <td>20.47</td>
+    <td>15.30 ms</td>
+    <td>0.47 µs</td>
+    <td>24.20 / 22.29</td>
   </tr>
   <tr>
     <td>2<sup>16</sup></td>
     <td>2<sup>15</sup></td>
     <td>9 Level</td>
-    <td>40.03 ms</td>
-    <td>1.22 µs</td>
-    <td>20.48</td>
+    <td>25.22 ms</td>
+    <td>0.77 µs</td>
+    <td>24.20 / 22.24</td>
   </tr>
   <tr>
     <td>2<sup>16</sup></td>
     <td>2<sup>15</sup></td>
     <td>15 Level</td>
-    <td>56.45 ms</td>
-    <td>1.72 µs</td>
-    <td>20.58</td>
+    <td>33.31 ms</td>
+    <td>1.02 µs</td>
+    <td>24.20 / 22.23</td>
   </tr>
   <tr>
     <td rowspan="2"><b>Bit Bootstrapping</b></td>
     <td>2<sup>16</sup></td>
     <td>2<sup>15</sup></td>
     <td>0 Level</td>
-    <td>35.70 ms</td>
-    <td>1.09 µs</td>
-    <td>27.40</td>
+    <td>18.81 ms</td>
+    <td>0.57 µs</td>
+    <td>30.34 / 27.38</td>
   </tr>
   <tr>
     <td>2<sup>16</sup></td>
     <td>2<sup>15</sup></td>
     <td>8 Level</td>
-    <td>52.13 ms</td>
-    <td>1.59 µs</td>
-    <td>27.40</td>
+    <td>28.91 ms</td>
+    <td>0.88 µs</td>
+    <td>30.34 / 27.39</td>
   </tr>
   <tr>
     <td rowspan="2"><b>Gate Bootstrapping*</b></td>
     <td>2<sup>16</sup></td>
     <td>2<sup>15</sup></td>
     <td>0 Level</td>
-    <td>40.35 ms</td>
-    <td>1.23 µs</td>
-    <td>27.67</td>
+    <td>23.72 ms</td>
+    <td>0.72 µs</td>
+    <td>30.21 / 19.73</td>
   </tr>
   <tr>
     <td>2<sup>16</sup></td>
     <td>2<sup>15</sup></td>
     <td>7 Level</td>
-    <td>59.50 ms</td>
-    <td>1.82 µs</td>
-    <td>27.67</td>
+    <td>34.59 ms</td>
+    <td>1.06 µs</td>
+    <td>30.21 / 19.72</td>
   </tr>
 </table>
 </div>
 
-Dense secret key (h=192) with a temporary sparse secret key (h=32), median of 5 runs. Remaining Level is the number of levels left before the next bootstrapping.
+Dense secret key (h=192) with a temporary sparse secret key (h=32), median of 5 runs. Remaining Level is the number of levels left before the next bootstrapping. The precision is log2 of 1 / the L2 error, of the mean error and of the worst slot.
 
 *: Timing is for all gates; precision is measured using the AND example.
 
 ### 🚨 **New Feature: [CKKS Regular Bootstrapping](example/bootstrapping/README.md)**
 
 HEonGPU now includes support for `CKKS Regular` Bootstrapping, enabling efficient evaluation of deep computational circuits with high precision and security. On an NVIDIA RTX 4090, it performs `CKKS` Regular Bootstrapping for 
-N=65536 in about 110 ms.
+N=65536 in about 69 ms.
 
 ### 🚨 **New Feature: [Multiparty Computation (MPC) Support](example/mpc/README.md)**
 

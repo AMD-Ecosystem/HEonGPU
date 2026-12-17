@@ -5,268 +5,12 @@
 // Developer: Alişah Özcan
 
 #include <heongpu/kernel/encryption.cuh>
+#include <heongpu/kernel/ntt.cuh>
+#include <heongpu/util/util.cuh>
+#include <heongpu/kernel/switchkey.cuh>
 
 namespace heongpu
 {
-    __global__ void pk_u_kernel(Data64* pk, Data64* u, Data64* pk_u,
-                                Modulus64* modulus, int n_power,
-                                int rns_mod_count)
-    {
-        int idx = blockIdx.x * blockDim.x + threadIdx.x; // Ring Sizes
-        int block_y = blockIdx.y; // rns_mod_count
-        int block_z = blockIdx.z; // 2
-
-        Data64 pk_ = pk[idx + (block_y << n_power) +
-                        ((rns_mod_count << n_power) * block_z)];
-        Data64 u_ = u[idx + (block_y << n_power)];
-
-        Data64 pk_u_ = OPERATOR_GPU_64::mult(pk_, u_, modulus[block_y]);
-
-        pk_u[idx + (block_y << n_power) +
-             ((rns_mod_count << n_power) * block_z)] = pk_u_;
-    }
-
-    __global__ void enc_div_lastq_kernel(
-        Data64* pk, Data64* e, Data64* plain, Data64* ct, Modulus64* modulus,
-        Data64 half, Data64* half_mod, Data64* last_q_modinv,
-        Modulus64 plain_mod, Data64 Q_mod_t, Data64 upper_threshold,
-        Data64* coeffdiv_plain, int n_power, int decomp_mod_count)
-    {
-        int idx = blockIdx.x * blockDim.x + threadIdx.x; // Ring Sizes
-        int block_y = blockIdx.y; // Decomposition Modulus Count
-        int block_z = blockIdx.z; // Cipher Size (2)
-
-        Data64 last_pk = pk[idx + (decomp_mod_count << n_power) +
-                            (((decomp_mod_count + 1) << n_power) * block_z)];
-        Data64 last_e = e[idx + (decomp_mod_count << n_power) +
-                          (((decomp_mod_count + 1) << n_power) * block_z)];
-
-        last_pk =
-            OPERATOR_GPU_64::add(last_pk, last_e, modulus[decomp_mod_count]);
-
-        last_pk =
-            OPERATOR_GPU_64::add(last_pk, half, modulus[decomp_mod_count]);
-
-        last_pk = OPERATOR_GPU_64::reduce_forced(last_pk, modulus[block_y]);
-
-        last_pk =
-            OPERATOR_GPU_64::sub(last_pk, half_mod[block_y], modulus[block_y]);
-
-        Data64 input_ = pk[idx + (block_y << n_power) +
-                           (((decomp_mod_count + 1) << n_power) * block_z)];
-
-        //
-        Data64 e_ = e[idx + (block_y << n_power) +
-                      (((decomp_mod_count + 1) << n_power) * block_z)];
-        input_ = OPERATOR_GPU_64::add(input_, e_, modulus[block_y]);
-        //
-
-        input_ = OPERATOR_GPU_64::sub(input_, last_pk, modulus[block_y]);
-
-        input_ = OPERATOR_GPU_64::mult(input_, last_q_modinv[block_y],
-                                       modulus[block_y]);
-
-        if (block_z == 0)
-        {
-            Data64 message = plain[idx];
-            Data64 fix = message * Q_mod_t;
-            fix = fix + upper_threshold;
-            fix = int(fix / plain_mod.value);
-
-            Data64 ct_0 = OPERATOR_GPU_64::mult(
-                message, coeffdiv_plain[block_y], modulus[block_y]);
-            ct_0 = OPERATOR_GPU_64::add(ct_0, fix, modulus[block_y]);
-
-            input_ = OPERATOR_GPU_64::add(input_, ct_0, modulus[block_y]);
-
-            ct[idx + (block_y << n_power) +
-               (((decomp_mod_count) << n_power) * block_z)] = input_;
-        }
-        else
-        {
-            ct[idx + (block_y << n_power) +
-               (((decomp_mod_count) << n_power) * block_z)] = input_;
-        }
-    }
-
-    __global__ void
-    enc_div_lastq_bfv_kernel(Data64* pk, Data64* e, Data64* plain, Data64* ct,
-                             Modulus64* modulus, Data64* half, Data64* half_mod,
-                             Data64* last_q_modinv, Modulus64 plain_mod,
-                             Data64 Q_mod_t, Data64 upper_threshold,
-                             Data64* coeffdiv_plain, int n_power,
-                             int Q_prime_size, int Q_size, int P_size)
-    {
-        int idx = blockIdx.x * blockDim.x + threadIdx.x; // Ring Sizes
-        int block_y = blockIdx.y; // Decomposition Modulus Count (Q_size)
-        int block_z = blockIdx.z; // Cipher Size (2)
-
-        // Max P size is 15.
-        Data64 last_pk[15];
-        for (int i = 0; i < P_size; i++)
-        {
-            Data64 last_pk_ = pk[idx + ((Q_size + i) << n_power) +
-                                 ((Q_prime_size << n_power) * block_z)];
-            Data64 last_e_ = e[idx + ((Q_size + i) << n_power) +
-                               ((Q_prime_size << n_power) * block_z)];
-            last_pk[i] =
-                OPERATOR_GPU_64::add(last_pk_, last_e_, modulus[Q_size + i]);
-        }
-
-        Data64 input_ = pk[idx + (block_y << n_power) +
-                           ((Q_prime_size << n_power) * block_z)];
-        Data64 e_ = e[idx + (block_y << n_power) +
-                      ((Q_prime_size << n_power) * block_z)];
-        input_ = OPERATOR_GPU_64::add(input_, e_, modulus[block_y]);
-
-        int location_ = 0;
-        for (int i = 0; i < P_size; i++)
-        {
-            Data64 last_pk_add_half_ = last_pk[(P_size - 1 - i)];
-            last_pk_add_half_ = OPERATOR_GPU_64::add(
-                last_pk_add_half_, half[i], modulus[(Q_prime_size - 1 - i)]);
-            for (int j = 0; j < (P_size - 1 - i); j++)
-            {
-                Data64 temp1 = OPERATOR_GPU_64::reduce_forced(
-                    last_pk_add_half_, modulus[Q_size + j]);
-
-                temp1 = OPERATOR_GPU_64::sub(temp1,
-                                             half_mod[location_ + Q_size + j],
-                                             modulus[Q_size + j]);
-
-                temp1 = OPERATOR_GPU_64::sub(last_pk[j], temp1,
-                                             modulus[Q_size + j]);
-
-                last_pk[j] = OPERATOR_GPU_64::mult(
-                    temp1, last_q_modinv[location_ + Q_size + j],
-                    modulus[Q_size + j]);
-            }
-
-            Data64 temp1 = OPERATOR_GPU_64::reduce_forced(last_pk_add_half_,
-                                                          modulus[block_y]);
-
-            temp1 = OPERATOR_GPU_64::sub(temp1, half_mod[location_ + block_y],
-                                         modulus[block_y]);
-
-            temp1 = OPERATOR_GPU_64::sub(input_, temp1, modulus[block_y]);
-
-            input_ = OPERATOR_GPU_64::mult(
-                temp1, last_q_modinv[location_ + block_y], modulus[block_y]);
-
-            location_ = location_ + (Q_prime_size - 1 - i);
-        }
-
-        if (block_z == 0)
-        {
-            Data64 message = plain[idx];
-            Data64 fix = message * Q_mod_t;
-            fix = fix + upper_threshold;
-            fix = int(fix / plain_mod.value);
-
-            Data64 ct_0 = OPERATOR_GPU_64::mult(
-                message, coeffdiv_plain[block_y], modulus[block_y]);
-            ct_0 = OPERATOR_GPU_64::add(ct_0, fix, modulus[block_y]);
-
-            input_ = OPERATOR_GPU_64::add(input_, ct_0, modulus[block_y]);
-
-            ct[idx + (block_y << n_power) + (((Q_size) << n_power) * block_z)] =
-                input_;
-        }
-        else
-        {
-            ct[idx + (block_y << n_power) + (((Q_size) << n_power) * block_z)] =
-                input_;
-        }
-    }
-
-    __global__ void enc_div_lastq_ckks_kernel(Data64* pk, Data64* e, Data64* ct,
-                                              Modulus64* modulus, Data64* half,
-                                              Data64* half_mod,
-                                              Data64* last_q_modinv,
-                                              int n_power, int Q_prime_size,
-                                              int Q_size, int P_size)
-    {
-        int idx = blockIdx.x * blockDim.x + threadIdx.x; // Ring Sizes
-        int block_y = blockIdx.y; // Decomposition Modulus Count (Q_size)
-        int block_z = blockIdx.z; // Cipher Size (2)
-
-        // Max P size is 15.
-        Data64 last_pk[15];
-        for (int i = 0; i < P_size; i++)
-        {
-            Data64 last_pk_ = pk[idx + ((Q_size + i) << n_power) +
-                                 ((Q_prime_size << n_power) * block_z)];
-            Data64 last_e_ = e[idx + ((Q_size + i) << n_power) +
-                               ((Q_prime_size << n_power) * block_z)];
-            last_pk[i] =
-                OPERATOR_GPU_64::add(last_pk_, last_e_, modulus[Q_size + i]);
-        }
-
-        Data64 input_ = pk[idx + (block_y << n_power) +
-                           ((Q_prime_size << n_power) * block_z)];
-        Data64 e_ = e[idx + (block_y << n_power) +
-                      ((Q_prime_size << n_power) * block_z)];
-        input_ = OPERATOR_GPU_64::add(input_, e_, modulus[block_y]);
-
-        int location_ = 0;
-        for (int i = 0; i < P_size; i++)
-        {
-            Data64 last_pk_add_half_ = last_pk[(P_size - 1 - i)];
-            last_pk_add_half_ = OPERATOR_GPU_64::add(
-                last_pk_add_half_, half[i], modulus[(Q_prime_size - 1 - i)]);
-
-            for (int j = 0; j < (P_size - 1 - i); j++)
-            {
-                Data64 temp1 = OPERATOR_GPU_64::reduce(last_pk_add_half_,
-                                                       modulus[Q_size + j]);
-
-                temp1 = OPERATOR_GPU_64::sub(temp1,
-                                             half_mod[location_ + Q_size + j],
-                                             modulus[Q_size + j]);
-
-                temp1 = OPERATOR_GPU_64::sub(last_pk[j], temp1,
-                                             modulus[Q_size + j]);
-
-                last_pk[j] = OPERATOR_GPU_64::mult(
-                    temp1, last_q_modinv[location_ + Q_size + j],
-                    modulus[Q_size + j]);
-            }
-
-            // Data64 temp1 = OPERATOR_GPU_64::reduce(last_pk_add_half_,
-            // modulus[block_y]);
-            Data64 temp1 = OPERATOR_GPU_64::reduce_forced(last_pk_add_half_,
-                                                          modulus[block_y]);
-
-            temp1 = OPERATOR_GPU_64::sub(temp1, half_mod[location_ + block_y],
-                                         modulus[block_y]);
-
-            temp1 = OPERATOR_GPU_64::sub(input_, temp1, modulus[block_y]);
-
-            input_ = OPERATOR_GPU_64::mult(
-                temp1, last_q_modinv[location_ + block_y], modulus[block_y]);
-
-            location_ = location_ + (Q_prime_size - 1 - i);
-        }
-
-        ct[idx + (block_y << n_power) + (((Q_size) << n_power) * block_z)] =
-            input_;
-    }
-
-    __global__ void cipher_message_add_kernel(Data64* ciphertext,
-                                              Data64* plaintext,
-                                              Modulus64* modulus, int n_power)
-    {
-        int idx = blockIdx.x * blockDim.x + threadIdx.x; // Ring Sizes
-        int block_y = blockIdx.y; // Decomposition Modulus Count (Q_size)
-
-        Data64 ct_0 = ciphertext[idx + (block_y << n_power)];
-        Data64 plaintext_ = plaintext[idx + (block_y << n_power)];
-
-        ct_0 = OPERATOR_GPU_64::add(ct_0, plaintext_, modulus[block_y]);
-
-        ciphertext[idx + (block_y << n_power)] = ct_0;
-    }
-
     __global__ void encrypt_lwe_kernel(const int32_t* sk,
                                        const int32_t* output_a,
                                        int32_t* output_b, int n, int k)
@@ -308,6 +52,157 @@ namespace heongpu
             }
             __syncthreads();
         }
+    }
+
+    // Last NTT stage of u and its products with both components of the
+    // public key (block z = limb r of Q'), for the limbs below count and the
+    // P limbs from q_size on.
+    template <int LogN>
+    __global__ void
+    encryption_pk_u_kernel(const Data64* u, const Data64* public_key,
+                           Data64* pk_u, const Data64* ntt_table,
+                           Modulus64* modulus, int count, int q_size,
+                           int extended)
+    {
+        using NTT = FusedNTT<LogN>;
+        using Stage = typename NTT::ForwardLast;
+        Data64* shared_memory = Stage::shared_memory();
+
+        const int r = blockIdx.z;
+        if (r >= count && r < q_size)
+        {
+            return;
+        }
+        const Modulus64 q = modulus[r];
+        NTT::template load<Stage>(shared_memory, u + (size_t(r) << LogN));
+        Stage().execute(shared_memory, ntt_table + (size_t(r) << LogN), q);
+
+        const gpuntt::ThreadEntries entries = Stage().entries();
+#pragma unroll
+        for (int e = 0; e < gpuntt::ThreadEntries::count; e++)
+        {
+            const int j = NTT::coefficient(entries, e);
+            const Data64 value = shared_memory[entries.position[e]];
+            for (int c = 0; c < 2; c++)
+            {
+                const size_t poly = (size_t(c) * extended + r) << LogN;
+                pk_u[poly + j] =
+                    OPERATOR_GPU_64::mult(public_key[poly + j], value, q);
+            }
+        }
+    }
+
+    // Last NTT stage of u, its products with both components of the public
+    // key and their first INTT stages (block z = limb r of Q').
+    template <int LogN>
+    __global__ void encryption_pk_u_inverse_first_kernel(
+        const Data64* u, const Data64* public_key, Data64* pk_u,
+        const Data64* ntt_table, const Data64* intt_table, Modulus64* modulus,
+        int extended)
+    {
+        using NTT = FusedNTT<LogN>;
+        using Stage = typename NTT::ForwardLast;
+        using Inverse = typename NTT::InverseFirst;
+        Data64* shared_memory = Stage::shared_memory();
+
+        const int r = blockIdx.z;
+        const Modulus64 q = modulus[r];
+        NTT::template load<Stage>(shared_memory, u + (size_t(r) << LogN));
+        Stage().execute(shared_memory, ntt_table + (size_t(r) << LogN), q);
+
+        const gpuntt::ThreadEntries entries = Stage().entries();
+        Data64 u_values[gpuntt::ThreadEntries::count];
+#pragma unroll
+        for (int e = 0; e < gpuntt::ThreadEntries::count; e++)
+        {
+            u_values[e] = shared_memory[entries.position[e]];
+        }
+
+        for (int c = 0; c < 2; c++)
+        {
+            const size_t poly = (size_t(c) * extended + r) << LogN;
+#pragma unroll
+            for (int e = 0; e < gpuntt::ThreadEntries::count; e++)
+            {
+                const int j = NTT::coefficient(entries, e);
+                shared_memory[entries.position[e]] =
+                    OPERATOR_GPU_64::mult(public_key[poly + j], u_values[e], q);
+            }
+            __syncthreads();
+            Inverse().execute(shared_memory, intt_table + (size_t(r) << LogN),
+                              q);
+            NTT::template store<Inverse>(shared_memory, pk_u + poly);
+            __syncthreads();
+        }
+    }
+
+    void public_key_encryption_ntt(
+        Data64* u, const Data64* error, const Data64* public_key,
+        const Data64* plaintext, Data64* output, Data64* temp,
+        const Data64* ntt_table, const Data64* intt_table, Modulus64* modulus,
+        const Data64* n_inverse, const Data64* half, const Data64* half_mod,
+        const Data64* inverse, int count, int q_size, int p_size, int n_power,
+        cudaStream_t stream, Data64 plain_modulus, const Data64* message)
+    {
+        const int extended = q_size + p_size;
+        Data64* pk_u = temp;
+        Data64* mod_down = temp + (size_t(2 * extended) << n_power);
+        dispatch_ring_size(n_power,
+                           [&](auto log_n)
+                           {
+                               constexpr int LogN = decltype(log_n)::value;
+                               using NTT = FusedNTT<LogN>;
+                               launch_stage<typename NTT::ForwardFirst>(
+                                   ntt_first_kernel<LogN>, extended, stream, u,
+                                   u, ntt_table, modulus);
+                               HEONGPU_CUDA_CHECK(cudaGetLastError());
+
+                               launch_stage<typename NTT::ForwardLast>(
+                                   encryption_pk_u_kernel<LogN>, extended,
+                                   stream, u, public_key, pk_u, ntt_table,
+                                   modulus, count, q_size, extended);
+                               HEONGPU_CUDA_CHECK(cudaGetLastError());
+                           });
+
+        divide_round_lastq_ntt(
+            pk_u, error, plaintext, nullptr, output, mod_down, ntt_table,
+            intt_table, modulus, n_inverse, half, half_mod, inverse, q_size,
+            p_size, extended, count, extended, plaintext ? 1 : 0, 0, n_power,
+            stream, plain_modulus, message);
+    }
+
+    void public_key_encryption_intt(
+        Data64* u, const Data64* error, const Data64* public_key,
+        const BFVScaledPlaintext& plain, Data64* output, Data64* temp,
+        const Data64* ntt_table, const Data64* intt_table, Modulus64* modulus,
+        const Data64* n_inverse, const Data64* half, const Data64* half_mod,
+        const Data64* inverse, int q_size, int p_size, int n_power,
+        cudaStream_t stream)
+    {
+        const int extended = q_size + p_size;
+        Data64* pk_u = temp;
+        Data64* dropped = temp + (size_t(2 * extended) << n_power);
+        dispatch_ring_size(n_power,
+                           [&](auto log_n)
+                           {
+                               constexpr int LogN = decltype(log_n)::value;
+                               using NTT = FusedNTT<LogN>;
+                               launch_stage<typename NTT::ForwardFirst>(
+                                   ntt_first_kernel<LogN>, extended, stream, u,
+                                   u, ntt_table, modulus);
+                               HEONGPU_CUDA_CHECK(cudaGetLastError());
+
+                               launch_stage<typename NTT::ForwardLast>(
+                                   encryption_pk_u_inverse_first_kernel<LogN>,
+                                   extended, stream, u, public_key, pk_u,
+                                   ntt_table, intt_table, modulus, extended);
+                               HEONGPU_CUDA_CHECK(cudaGetLastError());
+                           });
+
+        divide_round_lastq_intt(pk_u, error, nullptr, output, dropped,
+                                intt_table, modulus, n_inverse, half, half_mod,
+                                inverse, plain, q_size, p_size, extended,
+                                q_size, 2, 0, 0, n_power, stream);
     }
 
 } // namespace heongpu

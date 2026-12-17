@@ -18,9 +18,9 @@ else()
 endif()
 
 if(USE_HIP)
-    project(HEonGPU VERSION 2.1.1 LANGUAGES C CXX HIP ASM)
+    project(HEonGPU VERSION 2.4.0 LANGUAGES C CXX HIP ASM)
 else()
-    project(HEonGPU VERSION 2.1.1 LANGUAGES C CXX CUDA ASM)
+    project(HEonGPU VERSION 2.4.0 LANGUAGES C CXX CUDA ASM)
 
     # The CCCL version that RMM 26.08 needs makes older nvcc versions crash
     # (tested: 12.4 and 12.6 fail, 12.8 and 13.x work).

@@ -32,6 +32,18 @@ set(EXECUTABLES
     bfv_relinearization_testcases test_bfv_relinearization.cpp
     bfv_rotation_testcases test_bfv_rotation.cpp
 
+    bgv_context_testcases test_bgv_context.cpp
+    bgv_encoding_testcases test_bgv_encoding.cpp
+    bgv_encryption_testcases test_bgv_encryption.cpp
+    bgv_addition_testcases test_bgv_addition.cpp
+    bgv_mod_switch_testcases test_bgv_mod_switch.cpp
+    bgv_multiplication_testcases test_bgv_multiplication.cpp
+    bgv_rotation_testcases test_bgv_rotation.cpp
+    bgv_parameters_testcases test_bgv_parameters.cpp
+    bgv_session_testcases test_bgv_session.cpp
+    bgv_logic_testcases test_bgv_logic.cpp
+    bgv_mpc_testcases test_bgv_mpc.cpp
+
     ckks_addition_testcases test_ckks_addition.cpp
     ckks_encoding_testcases test_ckks_encoding.cpp
     ckks_encryption_testcases test_ckks_encryption.cpp

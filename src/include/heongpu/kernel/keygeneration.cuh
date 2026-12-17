@@ -37,6 +37,14 @@ namespace heongpu
                                           Data64* pkout, Modulus64* modulus,
                                           int n_power, bool first);
 
+    // Multiplies the error polynomials (block y: limb of rns_mod_count, block
+    // z: polynomial) by the plaintext modulus t < every prime, for the keys
+    // of BGV.
+    __global__ void error_plain_modulus_kernel(Data64* error,
+                                               Modulus64* modulus,
+                                               Data64 plain_modulus,
+                                               int n_power, int rns_mod_count);
+
     // Relinearization Key Generation
 
     __global__ void multi_party_relinkey_piece_stage_II_kernel(
@@ -69,25 +77,6 @@ namespace heongpu
         Data64* a_poly, Modulus64* modulus, Data64* factor, int* Sk_pair,
         int n_power, int l_tilda, int d, int Q_size, int P_size);
 
-    __global__ void relinkey_gen_II_leveled_kernel(
-        Data64* relin_key_temp, Data64* secret_key, Data64* error_poly,
-        Data64* a_poly, Modulus64* modulus, Data64* factor, int* Sk_pair,
-        int n_power, int l_tilda, int d, int Q_size, int P_size,
-        int* mod_index);
-
-    __global__ void relinkey_DtoB_kernel(
-        Data64* relin_key_temp, Data64* relin_key, Modulus64* modulus,
-        Modulus64* B_base, Data64* base_change_matrix_D_to_B,
-        Data64* Mi_inv_D_to_B, Data64* prod_D_to_B, int* I_j_, int* I_location_,
-        int n_power, int l_tilda, int d_tilda, int d, int r_prime);
-
-    __global__ void relinkey_DtoB_leveled_kernel(
-        Data64* relin_key_temp, Data64* relin_key, Modulus64* modulus,
-        Modulus64* B_base, Data64* base_change_matrix_D_to_B,
-        Data64* Mi_inv_D_to_B, Data64* prod_D_to_B, int* I_j_, int* I_location_,
-        int n_power, int l_tilda, int d_tilda, int d, int r_prime,
-        int* mod_index);
-
     // Galois Key Generation
 
     int steps_to_galois_elt(int steps, int coeff_count, int group_order);
@@ -112,11 +101,6 @@ namespace heongpu
         Data64* switch_key, Data64* new_secret_key, Data64* old_secret_key,
         Data64* error_poly, Data64* a_poly, Modulus64* modulus, Data64* factor,
         int* Sk_pair, int n_power, int l_tilda, int d, int Q_size, int P_size);
-
-    __global__ void switchkey_kernel(Data64* switch_key, Data64* new_secret_key,
-                                     Data64* old_secret_key, Data64* e_a,
-                                     Modulus64* modulus, Data64* factor,
-                                     int n_power, int rns_mod_count);
 
     __global__ void tfhe_generate_switchkey_kernel(
         const int32_t* sk_rlwe, const int32_t* sk_lwe, const double* noise,
